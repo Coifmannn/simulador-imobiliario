@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Imobiliário R.M</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <div class="main-wrapper">
+        <aside class="sidebar-form">
+            <h2>🏢 Painel de Configuração</h2>
+            <p class="subtitle">Monte o cenário para cálculo do aluguel</p>
+
+            <form action="/calcular" method="POST">
+                <div class="input-block">
+                    <label for="tipo">Tipo de Imóvel</label>
+                    <select name="tipo" id="tipo" onchange="alternarCampos()">
+                        <option value="1" {% if tipo=='1' %}selected{% endif %}>Apartamento</option>
+                        <option value="2" {% if tipo=='2' %}selected{% endif %}>Casa</option>
+                        <option value="3" {% if tipo=='3' %}selected{% endif %}>Estúdio</option>
+                    </select>
+                </div>
+
+                <div id="campos-quartos" class="input-block">
+                    <label for="quartos">Dormitórios</label>
+                    <select name="quartos" id="quartos">
+                        <option value="1" {% if quartos==1 %}selected{% endif %}>1 Quarto</option>
+                        <option value="2" {% if quartos==2 %}selected{% endif %}>2 Quartos</option>
+                    </select>
+                </div>
+
+                <div id="campo-vagas" class="input-block" style="display: none;">
+                    <label for="vagas">Vagas de Garagem</label>
+                    <input type="number" name="vagas" id="vagas" min="0" value="{{ vagas or 0 }}">
+                </div>
+
+                <div class="checkbox-wrapper">
+                    <div id="wrapper-garagem" class="check-item">
+                        <input type="checkbox" name="garagem" id="garagem" value="S" {% if garagem %}checked{% endif %}>
+                        <label for="garagem">Incluir Garagem (+ R$ 300)</label>
+                    </div>
+                    <div id="lbl-criancas" class="check-item">
+                        <input type="checkbox" name="criancas" id="criancas" value="S" {% if criancas %}checked{% endif
+                            %}>
+                        <label for="criancas">Possui Crianças (Não = 5% desc.)</label>
+                    </div>
+                </div>
+
+                <div class="input-block">
+                    <label for="parcelas">Parcelas do Contrato (R$ 2.000)</label>
+                    <select name="parcelas" id="parcelas">
+                        <option value="1" {% if parcelas==1 %}selected{% endif %}>1x sem juros</option>
+                        <option value="2" {% if parcelas==2 %}selected{% endif %}>2x</option>
+                        <option value="3" {% if parcelas==3 %}selected{% endif %}>3x</option>
+                        <option value="4" {% if parcelas==4 %}selected{% endif %}>4x</option>
+                        <option value="5" {% if parcelas==5 or not parcelas %}selected{% endif %}>5x padrão</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn-action grid-btn">⚡ Simular Valores</button>
+            </form>
+        </aside>
+
+        <section class="content-results">
+            {% if resultado %}
+            <div class="top-cards">
+                <div class="metric-card">
+                    <span>Mensalidade Base</span>
+                    <h3>R$ {{ "%.2f"|format(resultado.aluguel) }}</h3>
+                </div>
+                <div class="metric-card">
+                    <span>Custo Contrato</span>
+                    <h3>R$ {{ "%.2f"|format(resultado.parcela_contrato) }}</h3>
+                </div>
+                <div class="metric-card highlight">
+                    <span>Primeiro Boleto</span>
+                    <h3>R$ {{ "%.2f"|format(resultado.total_inicial) }}</h3>
+                </div>
+            </div>
+
+            <div class="table-section">
+                <h3>📅 Cronograma de Projeção Anual (12 Meses)</h3>
+                <div class="responsive-table">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Mês</th>
+                                <th>Categoria</th>
+                                <th>Locação</th>
+                                <th>Taxa Contrato</th>
+                                <th>Total Mensal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for mes in tabela %}
+                            <tr>
+                                <td>{{ mes.parcela }}</td>
+                                <td><span class="badge">{{ mes.tipo }}</span></td>
+                                <td>{{ mes.aluguel }}</td>
+                                <td>{{ mes.contrato }}</td>
+                                <td class="text-highlight">{{ mes.total }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="actions-footer">
+                <form action="/exportar" method="POST">
+                    <input type="hidden" name="tipo_imovel" value="{{ tipo }}">
+                    <input type="hidden" name="quartos" value="{{ quartos }}">
+                    <input type="hidden" name="vagas" value="{{ vagas }}">
+                    <input type="hidden" name="garagem" value="{{ 'S' if garagem else 'N' }}">
+                    <input type="hidden" name="criancas" value="{{ 'S' if criancas else 'N' }}">
+                    <input type="hidden" name="parcelas" value="{{ parcelas }}">
+                    <button type="submit" class="btn-download">💾 Exportar Relatório Geral (.CSV)</button>
+                </form>
+                {% if msg_sucesso %}
+                <p class="toast-success">🚀 {{ msg_sucesso }}</p>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <p>Aguardando parâmetros no painel lateral para gerar o orçamento...</p>
+            </div>
+            {% endif %}
+        </section>
+    </div>
+
+    <script>
+        function alternarCampos() {
+            var tipo = document.getElementById("tipo").value;
+            var camposQuartos = document.getElementById("campos-quartos");
+            var campoVagas = document.getElementById("campo-vagas");
+            var chkGaragem = document.getElementById("wrapper-garagem");
+            var chkCriancas = document.getElementById("lbl-criancas");
+
+            if (tipo === "3") {
+                camposQuartos.style.display = "none";
+                campoVagas.style.display = "block";
+                chkGaragem.style.display = "none";
+                chkCriancas.style.display = "none";
+            } else {
+                camposQuartos.style.display = "block";
+                campoVagas.style.display = "none";
+                chkGaragem.style.display = "block";
+
+                if (tipo === "1") {
+                    chkCriancas.style.display = "block";
+                } else {
+                    chkCriancas.style.display = "none";
+                }
+            }
+        }
+        window.onload = alternarCampos;
+    </script>
+</body>
+
+</html>
